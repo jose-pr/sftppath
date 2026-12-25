@@ -29,7 +29,7 @@ env:
 jobs:
   released-dependencies:
     name: Source of pathapi and uripath
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Say where they come from
         run: |
@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-latest, macos-latest]
         python-version: ["3.9", "3.14"] # oldest + newest supported
     steps:
       - uses: actions/checkout@v7
@@ -72,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
         python-version: ["3.9", "3.14"]
     steps:
       - uses: actions/checkout@v7
@@ -92,7 +92,7 @@ jobs:
   # dependency the manifest claims to support.
   floors:
     name: Test at the declared dependency floors
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -137,7 +137,7 @@ jobs:
   # installs one: they run here. The step fails if either was skipped.
   typing:
     name: Typing checks (py${{ matrix.python-version }}, ubuntu)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -163,7 +163,7 @@ jobs:
   build:
     name: Build distribution
     needs: [released-dependencies, test, without-uripath, floors, typing]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -210,7 +210,7 @@ jobs:
   wheel-smoke:
     name: Installed-wheel smoke test (py${{ matrix.python-version }})
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -297,7 +297,7 @@ jobs:
   docs-gate:
     name: Docs build gate (strict, no deploy)
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -317,7 +317,7 @@ jobs:
   github-release:
     name: Create GitHub Release
     needs: [build, docs-gate, wheel-smoke]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -378,7 +378,7 @@ jobs:
     name: Publish to PyPI
     needs: [build, github-release]
     if: ${{ !contains(github.ref_name, '-') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: pypi
       url: https://pypi.org/project/sftppath/
@@ -408,7 +408,7 @@ jobs:
     name: Deploy the docs for this release
     needs: github-release
     if: ${{ !contains(github.ref_name, '-') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       actions: write
     steps:
