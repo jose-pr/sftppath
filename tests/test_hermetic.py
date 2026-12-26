@@ -118,6 +118,18 @@ def test_a_name_lookup_for_a_remote_host_is_refused_before_it_is_made(
     assert len(recorders[name].calls) == 1
 
 
+def test_a_numeric_address_parse_passes_the_guard_and_a_lookup_does_not(
+    monkeypatch,
+):
+    recorders, blocked = _guard_over(monkeypatch, socket, ["getaddrinfo"])
+    conftest.allow_numeric_lookups(monkeypatch, recorders["getaddrinfo"])
+    socket.getaddrinfo("example.invalid", None, flags=socket.AI_NUMERICHOST)
+    assert len(recorders["getaddrinfo"].calls) == 1 and blocked == []
+    with pytest.raises(NetworkAccessBlocked):
+        socket.getaddrinfo("example.invalid", None)
+    assert len(recorders["getaddrinfo"].calls) == 1 and len(blocked) == 1
+
+
 @pytest.mark.skipif(
     sys.platform != "win32", reason="the proactor event loop is Windows-only"
 )

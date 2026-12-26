@@ -1,3 +1,4 @@
+import socket
 import sys
 import tempfile
 import threading
@@ -79,6 +80,19 @@ def pytest_runtest_teardown(item, nextitem):
     return result
 
 
+def allow_numeric_lookups(monkeypatch, unguarded):
+    """Let a `getaddrinfo` with `AI_NUMERICHOST` past the guard: it parses an
+    address and never resolves a name. asyncssh 2.25 asks it about every host
+    name in a configuration to see whether it is an address."""
+    guarded = socket.getaddrinfo
+
+    def getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+        lookup = unguarded if flags & socket.AI_NUMERICHOST else guarded
+        return lookup(host, port, family, type, proto, flags)
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
+
 @pytest.fixture(autouse=True)
 def _block_non_loopback_network(request, monkeypatch):
     """Hermetic tests: any connect/sendto/name lookup aimed at a host other
@@ -92,7 +106,9 @@ def _block_non_loopback_network(request, monkeypatch):
     half for a test that means to use the network."""
     blocked = []
     if not request.node.get_closest_marker("allow_network"):
+        unguarded = socket.getaddrinfo
         hermetic.install_network_guard(monkeypatch, blocked)
+        allow_numeric_lookups(monkeypatch, unguarded)
     allowed = [
         name
         for marker in request.node.iter_markers("allow_program")
@@ -108,8 +124,6 @@ def _block_non_loopback_network(request, monkeypatch):
 @pytest.fixture
 def unused_tcp_port():
     """A port nobody is listening on, for connection-refused coverage."""
-    import socket
-
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return probe.getsockname()[1]
