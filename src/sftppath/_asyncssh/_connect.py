@@ -17,11 +17,11 @@ from ._client import _SyncSFTPClient
 def _check_user_for_proxy(host: str, user: str, kwargs: "dict[str, _ty.Any]") -> None:
     """Refuse `user` when asyncssh would put it into a ProxyCommand's argv.
 
-    asyncssh expands the ssh_config `ProxyCommand` tokens (`%r` is the user)
-    and splits the result into arguments afterwards, so a user holding white
-    space or a leading `-` adds arguments. A server accepts such a user, so
-    only the one the configuration for this host would pass on is refused:
-    the command is resolved with this user and with a safe one, and a
+    asyncssh expands the ssh_config `ProxyCommand` tokens (`%r` is the user),
+    and before 2.25 splits the result into arguments afterwards, so a user
+    holding white space or a leading `-` adds arguments. A server accepts such
+    a user, so only the one the configuration for this host would pass on is
+    refused: the command is resolved with this user and with a safe one, and a
     difference means the user is in it.
     """
     try:

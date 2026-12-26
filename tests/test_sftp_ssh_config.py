@@ -714,8 +714,11 @@ def test_asyncssh_refuses_a_user_its_proxy_command_would_pass_on(
 
 
 @needs_asyncssh
-def test_asyncssh_would_split_the_proxy_command_at_a_user_with_a_space(tmp_path):
-    # What the refusal above prevents: asyncssh's own expansion of `%r`.
+def test_asyncssh_before_2_25_splits_the_proxy_command_at_a_user_with_a_space(
+    tmp_path,
+):
+    # What the refusal above prevents: asyncssh's own expansion of `%r`. From
+    # 2.25 the command is split first, and the user stays one argument.
     config = _write(tmp_path / "config", _PROXY_WITH_USER)
 
     options = asyncssh.SSHClientConnectionOptions(
@@ -726,7 +729,11 @@ def test_asyncssh_would_split_the_proxy_command_at_a_user_with_a_space(tmp_path)
         known_hosts=None,
     )
 
-    assert "-oProxyCommand=calc" in options.proxy_command
+    release = tuple(int(part) for part in asyncssh.__version__.split(".")[:2])
+    user_argument = "a -oProxyCommand=calc"
+    if release < (2, 25):
+        user_argument = "-oProxyCommand=calc"
+    assert user_argument in options.proxy_command
 
 
 @needs_asyncssh
