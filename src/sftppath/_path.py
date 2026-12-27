@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib as _contextlib
+import contextvars as _contextvars
 import errno as _errno
 import ipaddress as _ipaddress
 import os as _os
@@ -32,6 +34,65 @@ from .exceptions import SFTPAuthenticationError
 
 def _rebuild_path(cls, text, backend):
     return cls(text, backend=backend)
+
+
+#: The roots of the recursive copy being walked in this context: the walk
+#: copies each child with `copy()`, which need not ask the server again.
+_CHECKED_ROOTS: "_contextvars.ContextVar[tuple | None]" = _contextvars.ContextVar(
+    "sftppath_checked_roots", default=None
+)
+
+
+def _into_itself_error(target) -> OSError:
+    return OSError(_errno.EINVAL, "Cannot copy a directory into itself", str(target))
+
+
+def _inside_through_links(source, target) -> bool:
+    """Whether `target` is `source` or below it once the links of both are
+    followed, for one `resolve()` each. False where that cannot be asked."""
+    try:
+        return contains(source.resolve(), target.resolve())
+    except Exception:
+        return False
+
+
+@_contextlib.contextmanager
+def _checked_copy(source, target, *, recursive, follow_symlinks):
+    """Around the generic `copy()`: refuse a directory copied into itself
+    through a link where the installed `pathapi` compares names only. Gives
+    the target, a `str` made the path `copy()` would make of it."""
+    # A `pathapi` that sets `_copy_follows_links` asks this itself.
+    if not recursive or getattr(source, "_copy_follows_links", False):
+        yield target
+        return
+    if isinstance(target, str):
+        target = source._coerce_target(target)
+    roots = _CHECKED_ROOTS.get()
+    # A URI path must also name one server: a backend may serve several.
+    same_location = getattr(source, "_same_location", None)
+    if (
+        not isinstance(target, type(source))
+        or (same_location is not None and not same_location(target))
+        or not source._same_filesystem(target)
+        or (
+            roots is not None
+            and source._same_filesystem(roots[0])
+            and source.is_relative_to(roots[0])
+            and target.is_relative_to(roots[1])
+        )
+        or (not follow_symlinks and source.is_symlink())
+        or not source.is_dir()
+    ):
+        yield target
+        return
+    # Names that already say so are left to `copy()`.
+    if not contains(source, target) and _inside_through_links(source, target):
+        raise _into_itself_error(target)
+    token = _CHECKED_ROOTS.set((source, target))
+    try:
+        yield target
+    finally:
+        _CHECKED_ROOTS.reset(token)
 
 
 class SFTPPath(TreePath):
@@ -678,17 +739,20 @@ class SFTPPath(TreePath):
             or (not follow_symlinks and self.is_symlink())
             or not self.is_dir()
         ):
-            return super().copy(
-                target,
-                overwrite=overwrite,
-                follow_symlinks=follow_symlinks,
-                preserve_metadata=preserve_metadata,
-                recursive=recursive,
-                ignore_error=ignore_error,
-                progress=progress,
-                **extra,
-                **({} if max_workers is None else {"max_workers": max_workers}),
-            )
+            with _checked_copy(
+                self, target, recursive=recursive, follow_symlinks=follow_symlinks
+            ) as target:
+                return super().copy(
+                    target,
+                    overwrite=overwrite,
+                    follow_symlinks=follow_symlinks,
+                    preserve_metadata=preserve_metadata,
+                    recursive=recursive,
+                    ignore_error=ignore_error,
+                    progress=progress,
+                    **extra,
+                    **({} if max_workers is None else {"max_workers": max_workers}),
+                )
 
         return self._copy_tree(
             target,
@@ -711,12 +775,10 @@ class SFTPPath(TreePath):
     ):
         """Copy the directory at this path into `target`, on the same server,
         with the backend's own walk. `extra` is `on_error=` when it was given."""
-        if contains(self, target):
+        if contains(self, target) or _inside_through_links(self, target):
             # As the generic copy(): checked before anything is created, or
             # the new directory is listed and copied into itself.
-            raise OSError(
-                _errno.EINVAL, "Cannot copy a directory into itself", str(target)
-            )
+            raise _into_itself_error(target)
 
         if target.exists():
             if not target.is_dir():

@@ -184,6 +184,13 @@ request does.
   `max_workers=None` (`pathapi`'s keyword, passed on to the generic walks only
   when given; the native walks ignore it and a path never declares
   `_threadsafe`).
+- **A directory copied into itself** with `recursive=True`, by name or through
+  a link on the server (`d` to `ln/x`, where `ln` points to `d`), raises
+  `OSError(EINVAL)` before anything is created, `AsyncSFTPPath` included. The
+  source and the target are resolved once per copy (a target that does not
+  exist yet through its nearest existing parent); where the server cannot
+  answer, only the names are compared. A link further down the source that
+  leads to the target is not looked for.
 
 ### `AsyncSFTPPath`
 

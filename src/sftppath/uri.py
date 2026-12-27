@@ -30,7 +30,7 @@ from uripath.schemes import DelegatingURIPath, URIPath
 from uripath.source import Source, fold_host, same_authority
 
 from ._backend import BaseSFTPBackend
-from ._path import SFTPPath
+from ._path import SFTPPath, _checked_copy
 from ._rename import _REPLACING
 from ._select import _resolve_default_backend_cls
 from ._sshconfig import DEFAULT_SSH_CONFIG, _normalize_config_paths, _Sentinel
@@ -520,17 +520,20 @@ class SFTPURIPath(DelegatingURIPath):
             or (not follow_symlinks and self.is_symlink())
             or not self.is_dir()
         ):
-            return super().copy(
-                target,
-                overwrite=overwrite,
-                follow_symlinks=follow_symlinks,
-                preserve_metadata=preserve_metadata,
-                recursive=recursive,
-                ignore_error=ignore_error,
-                progress=progress,
-                **({} if offering is None else {"on_error": offering}),
-                **({} if max_workers is None else {"max_workers": max_workers}),
-            )
+            with _checked_copy(
+                self, target, recursive=recursive, follow_symlinks=follow_symlinks
+            ) as target:
+                return super().copy(
+                    target,
+                    overwrite=overwrite,
+                    follow_symlinks=follow_symlinks,
+                    preserve_metadata=preserve_metadata,
+                    recursive=recursive,
+                    ignore_error=ignore_error,
+                    progress=progress,
+                    **({} if offering is None else {"on_error": offering}),
+                    **({} if max_workers is None else {"max_workers": max_workers}),
+                )
         moved = self._core_of(target)
         with self._delegated((str(moved), str(target))):
             return self._core_path._copy_tree(

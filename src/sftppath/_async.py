@@ -41,7 +41,7 @@ from ._asyncssh._attrs import _StatAdapter
 from ._asyncssh._session import _session_for
 from ._asyncssh._translate import _library_error
 from ._asyncssh._walk import _concurrent_copy, _concurrent_rm
-from ._path import SFTPPath
+from ._path import SFTPPath, _into_itself_error
 from ._rename import _mark_posix_rename_unsupported, _posix_rename_known_unsupported
 from ._sshconfig import DEFAULT_SSH_CONFIG, UNSET
 
@@ -50,6 +50,36 @@ __all__ = ["AsyncSFTPPath"]
 
 def _sync_of(value):
     return value.path if isinstance(value, _AsyncPath) else value
+
+
+async def _resolved(aclient, path: SFTPPath) -> SFTPPath:
+    """What `path.resolve()` answers, asked on the running loop."""
+    names: "list[str]" = []
+    pending = [name for name in path.segments if name][::-1]
+    followed = 0
+    while pending:
+        name = pending.pop()
+        if name == ".":
+            continue
+        if name == "..":
+            del names[-1:]
+            continue
+        wire = "/" + "/".join((*names, name))
+        try:
+            mode = _StatAdapter(await _call(aclient.lstat(wire), wire)).st_mode
+        except OSError:
+            mode = 0
+        if not _stat.S_ISLNK(mode):
+            names.append(name)
+            continue
+        followed += 1
+        if followed > 40:
+            raise OSError(_errno.ELOOP, _os.strerror(_errno.ELOOP), wire)
+        text = await _call(aclient.readlink(wire), wire)
+        if text.startswith("/"):
+            names = []
+        pending.extend(part for part in reversed(text.split("/")) if part)
+    return path.with_segments("/", *names)
 
 
 async def _call(awaitable, filename=None, filename2=None):
@@ -640,9 +670,17 @@ class AsyncSFTPPath(_AsyncPath):
                 max_workers=max_workers,
             )
         if contains(sync, other):
-            raise OSError(
-                _errno.EINVAL, "Cannot copy a directory into itself", str(other)
+            raise _into_itself_error(other)
+        link = await self._link()
+        try:
+            inside = contains(
+                await _resolved(link.aclient, sync),
+                await _resolved(link.aclient, other),
             )
+        except Exception:
+            inside = False
+        if inside:
+            raise _into_itself_error(other)
         destination = type(self)(other)
         if await destination.exists():
             if not await destination.is_dir() or not overwrite:
@@ -652,7 +690,6 @@ class AsyncSFTPPath(_AsyncPath):
         else:
             await destination.mkdir()
         offering = copy_error_predicate(ignore_error, on_error)
-        link = await self._link()
         await _concurrent_copy(
             sync,
             other,

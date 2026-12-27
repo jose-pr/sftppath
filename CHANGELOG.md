@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   password differ only in where the colon is (`a%3Ab:c` and `a:b%3Ac`).
 - A `fork()`ed child no longer sends requests over a connection its parent
   opened: it opens its own.
+- A recursive `copy()` of a directory into itself through a symlink (`d` to
+  `ln/x`, where `ln` points to `d`) raises `OSError(EINVAL)` before anything
+  is created, as for a local path. It used to nest the directory into itself
+  until it failed. The two paths are resolved on the server once per copy.
 
 ## [0.1.3] - 2026-10-17
 

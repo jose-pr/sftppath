@@ -406,8 +406,8 @@ mutant(
 mutant(
     "sftp-path-copy-always-passes-max-workers",
     "_path.py",
-    '                **extra,\n                **({} if max_workers is None else {"max_workers": max_workers}),\n',
-    "                **extra,\n                max_workers=max_workers,\n",
+    '                    **extra,\n                    **({} if max_workers is None else {"max_workers": max_workers}),\n',
+    "                    **extra,\n                    max_workers=max_workers,\n",
     "tests/test_sftp.py::test_the_generic_walks_get_max_workers_only_when_it_is_given",
     "copy() hands pathapi a max_workers it was not given, which a release without the keyword refuses",
 )
@@ -424,8 +424,8 @@ mutant(
 mutant(
     "sftp-uri-copy-always-passes-max-workers",
     "uri.py",
-    '                **({} if offering is None else {"on_error": offering}),\n                **({} if max_workers is None else {"max_workers": max_workers}),\n',
-    '                **({} if offering is None else {"on_error": offering}),\n                max_workers=max_workers,\n',
+    '                    **({} if offering is None else {"on_error": offering}),\n                    **({} if max_workers is None else {"max_workers": max_workers}),\n',
+    '                    **({} if offering is None else {"on_error": offering}),\n                    max_workers=max_workers,\n',
     "tests/test_uri_scheme.py::test_the_generic_walks_get_max_workers_only_when_it_is_given",
     "the URI copy() hands pathapi a max_workers it was not given",
 )
@@ -511,4 +511,31 @@ mutant(
     "        entry = slot.entry\n        if entry is not None:\n            return _Link(entry.client._aclient, entry.client)\n        if slot.lock is None:\n",
     "tests/test_async_sftp.py::test_a_connection_that_dropped_is_replaced",
     "AsyncSFTPPath keeps using a connection the server closed",
+)
+
+mutant(
+    "sftp-native-copy-into-itself-through-a-link",
+    "_path.py",
+    "        if contains(self, target) or _inside_through_links(self, target):\n",
+    "        if contains(self, target):\n",
+    "tests/test_sftp_copy_through_link.py::test_a_copy_into_itself_through_a_link_is_refused",
+    "the native tree copy nests a directory into itself through a link",
+)
+
+mutant(
+    "sftp-generic-copy-into-itself-through-a-link",
+    "_path.py",
+    "    if not contains(source, target) and _inside_through_links(source, target):\n",
+    "    if False:\n",
+    "tests/test_sftp_copy_through_link.py::test_a_copy_into_itself_through_a_link_is_refused",
+    "with a pathapi that compares names only, a copy through a link nests",
+)
+
+mutant(
+    "sftp-async-copy-into-itself-through-a-link",
+    "_async.py",
+    "        if inside:\n            raise _into_itself_error(other)\n",
+    "        if False:\n            raise _into_itself_error(other)\n",
+    "tests/test_sftp_copy_through_link.py::test_the_async_copy_into_itself_through_a_link_is_refused",
+    "AsyncSFTPPath.copy() nests a directory into itself through a link",
 )
