@@ -62,11 +62,25 @@ def bare_failure(
     equivalent: `SFTPPath` reads `errno is None` as "consult the entry
     itself"."""
     if filename is None:
-        return OSError(message)
+        result = OSError(message)
+        result.strerror = message
+        return result
     result = OSError(None, message, filename)
     if filename2 is not None:
         result.filename2 = filename2
     return result
+
+
+def naming(error: BaseException, filename: "str | None") -> BaseException:
+    """`error`, given `filename` when it is an `OSError` about a file that
+    names none. A lost connection or a timeout is not about the file."""
+    if (
+        isinstance(error, OSError)
+        and error.filename is None
+        and not isinstance(error, (ConnectionError, TimeoutError))
+    ):
+        error.filename = filename
+    return error
 
 
 def is_a_directory(filename: "str | None") -> IsADirectoryError:

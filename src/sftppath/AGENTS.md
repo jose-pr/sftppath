@@ -116,10 +116,14 @@ request does.
   the path as `filename`. Reading a directory is `IsADirectoryError`
   (`EISDIR`) on every server: OpenSSH opens a directory for reading, so there
   `open()` succeeds and the first read raises it, with the remote path as
-  `filename` for both path classes. A read that fails with no `errno`, or an
-  unsized read that returns nothing, costs one more request (an fstat) to
-  tell; a read that returns data costs none. A connection that goes away, mid-request or
-  mid-transfer, is `ConnectionResetError`; a refused login is
+  `filename` for both path classes. A failure SFTPv3 has no status for is an
+  `OSError` with `errno` `None`, the server's reason as `strerror` and the
+  path (for a read or write, the remote path) as `filename`; a request that
+  timed out is `TimeoutError` with `errno.ETIMEDOUT`. A read that fails with
+  no `errno`, or an unsized read that returns nothing, costs one more request
+  (an fstat) to tell; a read that returns data costs none. A connection that
+  goes away, mid-request or mid-transfer, is `ConnectionResetError`; a refused
+  login is
   `SFTPAuthenticationError` (a `PermissionError`, `EACCES`); a host key that
   is unknown, changed or refused is `SFTPHostKeyError` (a `ConnectionError`,
   `ECONNABORTED`) and no credential was sent; any other failure of the

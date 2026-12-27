@@ -62,7 +62,7 @@ class _SyncSFTPFile(_io.RawIOBase):
                 and self._is_directory()
             ):
                 raise _errors.is_a_directory(self._filename) from None
-            raise translated from None
+            raise _errors.naming(translated, self._filename) from None
         # An unsized read reads the handle's fstat size, which some servers
         # (Windows OpenSSH) report as 0 for a directory they opened.
         if size < 0 and not data and self._is_directory():
@@ -94,7 +94,10 @@ class _SyncSFTPFile(_io.RawIOBase):
 
     @_reraise_sftp_errors
     def write(self, data: bytes) -> int:
-        return _bridge._run(self._afile.write(bytes(data)), None, self._caller)
+        try:
+            return _bridge._run(self._afile.write(bytes(data)), None, self._caller)
+        except _asyncssh.Error as error:
+            raise _errors.naming(_library_error(error), self._filename) from None
 
     @_reraise_sftp_errors
     def truncate(self, size: "int | None" = None) -> int:

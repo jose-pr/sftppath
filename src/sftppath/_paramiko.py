@@ -62,6 +62,14 @@ class _SFTPFile(_paramiko.SFTPFile):
             # bare failure (SFTPv3 has no EISDIR status).
             if error.errno is None and self._is_directory():
                 raise _errors.is_a_directory(self._filename) from None
+            _errors.naming(error, self._filename)
+            raise
+
+    def _write(self, data):
+        try:
+            return super()._write(data)
+        except OSError as error:
+            _errors.naming(error, self._filename)
             raise
 
     def read(self, size=None):
@@ -147,7 +155,7 @@ class _SFTPClient(_paramiko.SFTPClient):
             _paramiko_sftp.SFTP_CONNECTION_LOST,
         ):
             raise _errors.lost()
-        raise IOError(text)
+        raise _errors.bare_failure(text)
 
     def _read_response(self, waitfor=None):
         try:

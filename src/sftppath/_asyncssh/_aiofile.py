@@ -121,7 +121,7 @@ class AsyncSFTPFile(AsyncFile):
                 and await self._is_directory()
             ):
                 raise _errors.is_a_directory(self._filename) from None
-            raise translated from None
+            raise _errors.naming(translated, self._filename) from None
         # An unsized read reads the handle's fstat size, which some servers
         # report as 0 for a directory they opened.
         if size < 0 and not data and await self._is_directory():
@@ -143,7 +143,7 @@ class AsyncSFTPFile(AsyncFile):
         try:
             return await self._afile.write(data)
         except _asyncssh.Error as error:
-            raise _library_error(error) from None
+            raise _errors.naming(_library_error(error), self._filename) from None
 
     async def _load(self) -> None:
         """The text a file opened for reading holds, behind a text stream."""

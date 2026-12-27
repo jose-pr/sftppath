@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `ln/x`, where `ln` points to `d`) raises `OSError(EINVAL)` before anything
   is created, as for a local path. It used to nest the directory into itself
   until it failed. The two paths are resolved on the server once per copy.
+- Errors say more: a failure SFTPv3 has no status for keeps the server's
+  reason as `strerror` on the paramiko backend too (it printed
+  `[Errno None] None`), a failed read or write names the remote file, and a
+  request that timed out has `errno.ETIMEDOUT`.
 
 ## [0.1.3] - 2026-10-17
 

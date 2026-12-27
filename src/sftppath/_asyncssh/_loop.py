@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio as _asyncio
 import concurrent.futures as _futures
+import errno as _errno
 import os as _os
 import sys as _sys
 import threading as _thread
@@ -265,6 +266,7 @@ def _run(
                 # Finished between the timeout and the cancel: keep the result.
                 return outcome.result()
             raise TimeoutError(
-                f"SFTP request did not complete within {timeout} seconds"
+                _errno.ETIMEDOUT,
+                f"SFTP request did not complete within {timeout} seconds",
             ) from None
         raise
