@@ -121,6 +121,17 @@ def _block_non_loopback_network(request, monkeypatch):
         pytest.fail(f"non-loopback network access attempted: {blocked}")
 
 
+@pytest.fixture(autouse=True)
+def _own_default_backends():
+    """The backends `sftp:` paths share when given none are the process's:
+    close them and forget them, so no test sees another's."""
+    yield
+    uri = sys.modules.get("sftppath.uri")
+    if uri is not None:
+        for backend in uri._reset_default_backends():
+            backend.close()
+
+
 @pytest.fixture
 def unused_tcp_port():
     """A port nobody is listening on, for connection-refused coverage."""

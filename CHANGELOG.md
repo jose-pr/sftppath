@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **`sftp:` paths built without `backend=` share their connections.** There is
+  one default `SFTPURIBackend` in the process per backend class and
+  `ssh_config`, so separately built paths to one server and account use one
+  connection (one per thread with paramiko) instead of logging in again each
+  time. `path.backend.close()` now closes the connections of every such path
+  (they reconnect on their next request): where one part of a program must not
+  close another's, pass it a `backend=SFTPURIBackend(...)` of its own.
+
+### Fixed
+
+- One `SFTPURIBackend` gave the same backend to two URIs whose user and
+  password differ only in where the colon is (`a%3Ab:c` and `a:b%3Ac`).
+- A `fork()`ed child no longer sends requests over a connection its parent
+  opened: it opens its own.
+
 ## [0.1.3] - 2026-10-17
 
 ### Added

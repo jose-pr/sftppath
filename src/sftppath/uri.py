@@ -17,6 +17,8 @@ except ImportError as _error:
     ) from _error
 
 import errno as _errno
+import os as _os
+import pathlib as _pathlib
 import stat as _stat
 import threading as _threading
 import typing as _ty
@@ -31,7 +33,7 @@ from ._backend import BaseSFTPBackend
 from ._path import SFTPPath
 from ._rename import _REPLACING
 from ._select import _resolve_default_backend_cls
-from ._sshconfig import DEFAULT_SSH_CONFIG, _Sentinel
+from ._sshconfig import DEFAULT_SSH_CONFIG, _normalize_config_paths, _Sentinel
 
 __all__ = ["SFTPURIBackend", "SFTPURIPath"]
 
@@ -73,9 +75,9 @@ class SFTPURIBackend(object):
     ) -> None:
         self.backend_class = backend_class
         self.options = options
-        # The backends made, by folded endpoint, while a path or a cached
-        # connection holds one.
-        self._backends: "_weakref.WeakValueDictionary[Source, BaseSFTPBackend]" = (
+        # The backends made, by class, folded endpoint and account, while a
+        # path or a cached connection holds one.
+        self._backends: "_weakref.WeakValueDictionary[tuple, BaseSFTPBackend]" = (
             _weakref.WeakValueDictionary()
         )
         self._lock = _threading.Lock()
@@ -86,17 +88,18 @@ class SFTPURIBackend(object):
 
     def backend_for(self, source: Source) -> BaseSFTPBackend:
         """The backend for the server and account `source` names."""
-        key = source._replace(host=fold_host(source.host))
+        cls = self.backend_class or _resolve_default_backend_cls()
+        # User and password apart: two userinfos can read as the same text.
+        user, password = (part or None for part in source.parsed_userinfo())
+        key = (cls, fold_host(source.host), source.port, user, password)
         with self._lock:
             found = self._backends.get(key)
             if found is None:
-                cls = self.backend_class or _resolve_default_backend_cls()
-                user, password = source.parsed_userinfo()
                 found = self._backends[key] = cls(
                     str(source.host),
                     source.port,
-                    user=user or None,
-                    password=password or None,
+                    user=user,
+                    password=password,
                     **self.options,
                 )
             return found
@@ -115,6 +118,59 @@ class SFTPURIBackend(object):
 
     def __exit__(self, *exc_info) -> None:
         self.close()
+
+
+#: The backends paths use when given none, by backend class and ssh_config.
+_DEFAULT_BACKENDS: "dict[tuple, SFTPURIBackend]" = {}
+_DEFAULT_BACKENDS_LOCK = _threading.Lock()
+
+
+def _default_backend(backend_class, ssh_config) -> SFTPURIBackend:
+    """The one `SFTPURIBackend`, and so the one set of connections, that the
+    paths of this process built without a backend share with those of the same
+    backend class and `ssh_config`."""
+    if ssh_config is DEFAULT_SSH_CONFIG or ssh_config is None:
+        key = ssh_config
+    elif isinstance(ssh_config, (str, _pathlib.PurePath, list, tuple)):
+        if isinstance(ssh_config, list):
+            ssh_config = list(ssh_config)
+        # A relative name is another file from another directory.
+        key = tuple(
+            _os.path.abspath(_os.path.expanduser(path))
+            for path in _normalize_config_paths(ssh_config)
+        )
+    else:
+        # An iterator, say: it cannot be compared without being used up.
+        return SFTPURIBackend(backend_class, ssh_config=ssh_config)
+    with _DEFAULT_BACKENDS_LOCK:
+        found = _DEFAULT_BACKENDS.get((backend_class, key))
+        if found is None:
+            found = _DEFAULT_BACKENDS[backend_class, key] = SFTPURIBackend(
+                backend_class, ssh_config=ssh_config
+            )
+        return found
+
+
+def _reset_default_backends() -> "list[SFTPURIBackend]":
+    """Forget the shared default backends, so the next path builds new ones,
+    and return them. The test suite calls it between tests; paths that already
+    hold one keep it."""
+    with _DEFAULT_BACKENDS_LOCK:
+        forgotten = list(_DEFAULT_BACKENDS.values())
+        _DEFAULT_BACKENDS.clear()
+    return forgotten
+
+
+def _renew_locks_in_child() -> None:
+    # A lock another thread held when the process forked stays held in the child.
+    global _DEFAULT_BACKENDS_LOCK
+    _DEFAULT_BACKENDS_LOCK = _threading.Lock()
+    for backend in _DEFAULT_BACKENDS.values():
+        backend._lock = _threading.Lock()
+
+
+if hasattr(_os, "register_at_fork"):
+    _os.register_at_fork(after_in_child=_renew_locks_in_child)
 
 
 class SFTPURIPath(DelegatingURIPath):
@@ -212,7 +268,7 @@ class SFTPURIPath(DelegatingURIPath):
         self._derived_cell = None
 
     def _initbackend(self):
-        return SFTPURIBackend(self._default_backend_cls, ssh_config=self._ssh_config)
+        return _default_backend(self._default_backend_cls, self._ssh_config)
 
     def _reduce_options(self):
         # The default is a sentinel that must not travel as a copy of itself.

@@ -31,10 +31,12 @@ remote path names the URI.
 
 ## Backends and `ssh_config`
 
-Without `backend=`, a path builds an `SFTPURIBackend`; it makes the backend of the
-class `SFTPPATH_BACKEND` selects for each server and account the paths name,
-with the user, password and port of the URI. To set options, build one and pass
-it:
+Without `backend=`, a path takes the `SFTPURIBackend` the process shares for its
+`ssh_config`; it makes the backend of the class `SFTPPATH_BACKEND` selects for
+each server and account the paths name, with the user, password and port of the
+URI, so paths built separately share their connections. Closing it closes those
+connections for every such path; the next request connects again. To set options,
+or to have connections of your own, build one and pass it:
 
 <!-- example: skip: connects to a server -->
 ```python

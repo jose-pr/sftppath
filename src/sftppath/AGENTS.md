@@ -490,11 +490,15 @@ remote path names the URI. A URI without a path (`sftp://h`) is the root.
   `ssh_config` differs: one built with another `ssh_config` than the path it
   derives from has a backend of its own.
 - `backend=` is an `SFTPURIBackend`, or a `BaseSFTPBackend` used as it is for
-  every path whatever host the URI names. Without one, a path builds an
-  `SFTPURIBackend` of the class that "Backend selection" chooses; the user, the
-  password and the port of the URI go to the backend of each server it names.
-  A supplied backend is not part of a pickle or a copy of the path (`copy.copy`
-  shares it).
+  every path whatever host the URI names. A supplied backend is not part of a
+  pickle or a copy of the path (`copy.copy` shares it).
+- Without `backend=`, every path of the process takes one `SFTPURIBackend` per
+  backend class (the one "Backend selection" chooses) and `ssh_config`, so
+  paths built separately share their connections; the user, the password and
+  the port of the URI go to the backend of each server it names. `close()` on
+  it (`path.backend.close()`) therefore closes the connections of all those
+  paths, and the next request connects again. An `ssh_config` given as an
+  iterator is not shared. A `fork()`ed child opens connections of its own.
 - `SFTPURIBackend(backend_class=None, **options)` is how the connections of
   the `sftp:` paths are made: `backend_class` is a `BaseSFTPBackend` subclass
   (`SFTPBackend`, `AsyncSSHBackend`, or your own; `None` → the selection

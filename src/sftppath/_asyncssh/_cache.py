@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import collections as _collections
 import concurrent.futures as _futures
+import os as _os
 import threading as _thread
 import typing as _ty
 
@@ -131,5 +132,15 @@ class _ConnectionCache:
             self._entries.clear()
             self._pending.clear()
 
+    def forget_in_child(self) -> None:
+        """`reset()` as a forked child needs it before its first lookup: the
+        lock may be held by a thread the child does not have."""
+        self._lock = _thread.Lock()
+        self._entries = _collections.OrderedDict()
+        self._pending = {}
+
 
 _CACHE = _ConnectionCache()
+
+if hasattr(_os, "register_at_fork"):
+    _os.register_at_fork(after_in_child=_CACHE.forget_in_child)

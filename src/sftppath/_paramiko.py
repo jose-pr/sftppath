@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import collections as _collections
 import errno as _errno
 import functools as _functools
 import io as _io
+import os as _os
 import pathlib as _pathlib
 import socket as _socket
 import stat as _stat
@@ -343,6 +345,21 @@ def _close_clients_of_ended_threads() -> None:
     for key in list(_CACHED_CLIENTS.cache):
         if key[1] not in running:
             _CACHED_CLIENTS.discard(*key)
+
+
+#: What a forked child inherited: held, so nothing closes or finalizes one of
+#: these clients over the socket the parent is still using.
+_INHERITED_CLIENTS: list = []
+
+
+def _forget_inherited_clients() -> None:
+    _INHERITED_CLIENTS.append(_CACHED_CLIENTS.cache)
+    _CACHED_CLIENTS.cache = _collections.OrderedDict()
+    _CACHED_CLIENTS.lock = _thread.RLock()
+
+
+if hasattr(_os, "register_at_fork"):
+    _os.register_at_fork(after_in_child=_forget_inherited_clients)
 
 
 def _rebuild_backend(cls, state):
